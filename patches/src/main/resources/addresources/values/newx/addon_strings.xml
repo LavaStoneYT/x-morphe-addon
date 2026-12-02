@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="piko_newx_daily_quota_home_title">Daily post quota (Home)</string>
+    <string name="piko_newx_daily_quota_home_summary">Maximum unique posts shown per day on For You + Following. 0 = off.</string>
+    <string name="piko_newx_daily_quota_search_title">Daily post quota (Search)</string>
+    <string name="piko_newx_daily_quota_search_summary">Maximum unique posts shown per day in Search. 0 = off.</string>
+    <string name="piko_newx_porn_trigger_filter_title">Porn-trigger filter</string>
+    <string name="piko_newx_porn_trigger_filter_summary">Hide porn-trigger posts. Text/images are sent to Google (Gemini) and Cloudflare (Clef) for scanning; an offline keyword list runs first.</string>
+    <string name="piko_newx_porn_trigger_threshold_title">Hide threshold</string>
+    <string name="piko_newx_porn_trigger_threshold_summary">Hide when model P(yes) is at least this value (default 0.10).</string>
+    <string name="piko_newx_porn_trigger_gemini_key_title">Google AI Studio API key</string>
+    <string name="piko_newx_porn_trigger_gemini_key_summary">Gemini key. Stored encrypted on device. Posts are sent to Google.</string>
+    <string name="piko_newx_porn_trigger_cf_token_title">Cloudflare API token</string>
+    <string name="piko_newx_porn_trigger_cf_token_summary">Workers AI token. Stored encrypted on device. Posts are sent to Cloudflare.</string>
+    <string name="piko_newx_porn_trigger_cf_account_title">Cloudflare account ID</string>
+    <string name="piko_newx_porn_trigger_cf_account_summary">Your Cloudflare account ID for Workers AI.</string>
+</resources>
