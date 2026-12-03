@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: addon }
       - uses: actions/checkout@v4
-        with: { repository: crimera/piko, ref: '86fb221', path: piko }
+        with: { repository: crimera/piko, ref: '86fb221bf9d901cf8d3f8d3dcd94fa498a9966fb', path: piko }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
