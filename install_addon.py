@@ -11,8 +11,10 @@ cp(REPO+"/extension/timeline/AddonFilters.java", ext+"/timeline/AddonFilters.jav
 res=PIKO+"/extensions/newx/src/main/resources/addon"
 for f in os.listdir(REPO+"/extension/resources/addon"): cp(REPO+"/extension/resources/addon/"+f, res+"/"+f)
 pat=PIKO+"/patches/src/main/kotlin/app/crimera/patches/newx/addon"
-for f in os.listdir(REPO+"/patches/src/main/kotlin/app/crimera/patches/newx/addon"): cp(REPO+"/patches/src/main/kotlin/app/crimera/patches/newx/addon/"+f, pat+"/"+f)
-# IMPORTANT: merge addon strings into the existing NewX strings.xml (a separate XML file is NOT merged by the patcher).
+for f in os.listdir(REPO+"/patches/src/main/kotlin/app/crimera/patches/newx/addon"):
+    cp(REPO+"/patches/src/main/kotlin/app/crimera/patches/newx/addon/"+f, pat+"/"+f)
+
+# merge addon strings into the existing NewX strings.xml (a separate XML is NOT merged)
 sx=PIKO+"/patches/src/main/resources/addresources/values/newx/strings.xml"
 s=open(sx).read()
 addon=open(REPO+"/patches/src/main/resources/addresources/values/newx/addon_strings.xml").read()
@@ -23,10 +25,45 @@ if add:
     s=s.replace("</resources>", "\n".join(add)+"\n</resources>")
     open(sx,"w").write(s)
 print("merged",len(add),"addon strings into strings.xml")
+
 # hook
 p=ext+"/timeline/NewXTimelineFilter.java"; s=open(p).read()
-old="""        return filterTimelineItems(
-                timelineItems,
+
+HELPER = '''
+    /**
+     * Add-on exit point. AddonFilters returns a plain java.util.ArrayList; the Compose timeline
+     * (com.x.urt.ui) casts the item list to kotlinx.collections.immutable. Restore that type via
+     * the patch-time immutableList bridge, or return the untouched input on any failure.
+     */
+    static Object addonPass(Object filtered, TimelineModelAccess access) {
+        Object result;
+        try {
+            result = AddonFilters.apply(filtered, access);
+        } catch (Throwable error) {
+            return filtered;
+        }
+        if (result == null || result == filtered) return filtered;
+        if (!(result instanceof java.util.List)) return filtered;
+        try {
+            java.util.List<Object> kept =
+                    new java.util.ArrayList<Object>((java.util.List<?>) result);
+            Object converted = immutableList(kept);
+            if (app.morphe.extension.newx.addon.AddonListContract.isHostImmutableList(converted)) {
+                return converted;
+            }
+        } catch (Throwable error) {
+            return filtered;
+        }
+        return filtered;
+    }
+'''
+
+if "static Object addonPass(" not in s:
+    i = s.rfind("}")
+    s = s[:i] + HELPER + "\n" + s[i:]
+    print("addonPass helper injected")
+
+ARGS = """                timelineItems,
                 filterPromotedItems,
                 hideWhoToFollow,
                 ruleSnapshot,
@@ -38,23 +75,18 @@ old="""        return filterTimelineItems(
                 filterThread,
                 PRODUCTION_MODEL_ACCESS,
                 RESULT_MEMO
-        );"""
-new="""        return AddonFilters.apply(filterTimelineItems(
-                timelineItems,
-                filterPromotedItems,
-                hideWhoToFollow,
-                ruleSnapshot,
-                aiSourcesToHide,
-                hideDiscoverMore,
-                verifiedTypesToHide,
-                whitelist,
-                filterTimeline,
-                filterThread,
-                PRODUCTION_MODEL_ACCESS,
-                RESULT_MEMO
-        ), PRODUCTION_MODEL_ACCESS);"""
-if old in s:
-    open(p,"w").write(s.replace(old,new)); print("hook installed")
-elif "AddonFilters.apply" in s: print("hook already present")
-else: print("WARNING: hook block not found"); sys.exit(2)
+        """
+old    = "        return filterTimelineItems(\n" + ARGS + ");"
+legacy = "        return AddonFilters.apply(filterTimelineItems(\n" + ARGS + "), PRODUCTION_MODEL_ACCESS);"
+new    = "        return addonPass(filterTimelineItems(\n" + ARGS + "), PRODUCTION_MODEL_ACCESS);"
+
+if new in s:
+    print("hook already up to date")
+elif legacy in s:
+    s = s.replace(legacy, new); print("hook upgraded")
+elif old in s:
+    s = s.replace(old, new); print("hook installed")
+else:
+    print("WARNING: hook block not found"); sys.exit(2)
+open(p,"w").write(s)
 print("addon installed into",PIKO)

@@ -1,0 +1,102 @@
+name: build-mpp-and-patch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+env:
+  GPR_USER: 'LavaStoneYT'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: addon }
+      - uses: actions/checkout@v4
+        with: { repository: crimera/piko, ref: '86fb221', path: piko }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: List-type contract gate
+        working-directory: addon
+        run: |
+          mkdir -p vout
+          javac -d vout \
+            verify/kotlinx/collections/immutable/ImmutableListStub.java \
+            extension/addon/AddonListContract.java verify/Verify.java
+          java -cp vout Verify
+
+      - name: Install addon
+        run: python3 addon/install_addon.py "$GITHUB_WORKSPACE/piko"
+
+      - name: Verify hook was injected
+        run: |
+          F=piko/extensions/newx/src/main/java/app/morphe/extension/newx/timeline/NewXTimelineFilter.java
+          grep -q 'static Object addonPass(' "$F"
+          grep -q 'return addonPass(filterTimelineItems(' "$F"
+
+      - name: Build .mpp
+        working-directory: piko
+        env:
+          GITHUB_ACTOR: ${{ env.GPR_USER }}
+          GITHUB_TOKEN: ${{ secrets.GPR_KEY }}
+        run: |
+          ./gradlew --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g" \
+            buildAndroid -x lint -x lintAnalyzeRelease -x lintRelease -x lintVitalRelease
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          find . -name '*.mpp' -exec cp -v {} "$GITHUB_WORKSPACE/out/" \;
+          test -n "$(ls -A "$GITHUB_WORKSPACE/out")"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: mpp, path: out/*.mpp, if-no-files-found: error }
+
+  patch:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mpp, path: out }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          curl -fsSL -o morphe-cli.jar \
+            "https://github.com/MorpheApp/morphe-cli/releases/download/v2.6.2/morphe-desktop-2.6.2-all.jar"
+      - name: Clean APK
+        env: { GH_TOKEN: '${{ secrets.CLEAN_APK_TOKEN }}' }
+        run: |
+          mkdir -p clean
+          gh release download 1.0 --repo LavaStoneYT/Twitter-Patch-Morphe-Project- \
+            --pattern '*.apkm' --pattern '*.apk' --dir clean
+          ls -l clean
+      - name: Patch
+        run: |
+          java -jar morphe-cli.jar patch -p out/*.mpp clean/* 2>&1 | tee patch.log \
+            || { java -jar morphe-cli.jar patch --help; exit 1; }
+          grep -q 'Daily post quota' patch.log
+          grep -q 'Porn-trigger filter' patch.log
+          mkdir -p dist
+          find . -path ./clean -prune -o -name '*.apk' -exec cp -v {} dist/ \;
+          test -n "$(ls -A dist)"
+      - uses: actions/upload-artifact@v4
+        with: { name: patched-apk, path: dist/*.apk, if-no-files-found: error }
+
+  release:
+    needs: patch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mpp, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: patched-apk, path: dist }
+      - name: Publish release
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          ls -l dist
+          gh release create "v3.76.2-${{ github.run_number }}" \
+            --repo "${{ github.repository }}" \
+            --title "v3.76.2 (build ${{ github.run_number }})" \
+            --notes "Fix: route the addon timeline result through the patch-time immutableList bridge. Restores the kotlinx.collections.immutable type the Compose timeline casts to." \
+            dist/*
